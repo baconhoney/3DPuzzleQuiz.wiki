@@ -1,16 +1,19 @@
 # Web Server File Handlers Documentation
 
-These HTTP handlers serve static text files from specific directories on disk. They are designed to handle requests for the **Search**, **Admin**, and **Client** web interfaces, returning HTML or other text-based files such as CSS or JavaScript.
+These HTTP handlers serve static text files from specific directories on disk. The root folders are specified in the `.env` file. They are designed to handle requests for the **Client**, **Search** and **Admin** web interfaces, returning HTML or other text-based files such as CSS or JavaScript.
+
+---
+
+# General info
 
 ### Expected Inputs
-* **Input Parameters:** None. These endpoints serve static files based solely on the request path.
-* **Path Variables:** `{fn}` — a wildcard path segment representing the relative file path within the root directory.
+* None. These endpoints serve static files based solely on the request path.
 
 ### Returns
-* **Type:** `aiohttp.web.Response`
-* **Value:** Contents of the requested file (as text).
+`httpResponse` object with:
+* **Content:** Contents of the requested file (as text).
 * **Content-Type:** Determined via MIME type guessing (e.g., `text/html`, `text/css`, `application/javascript`, etc.).
-* **Charset:** Automatically inferred, defaults to `"utf-8"`.
+* **Encoding:** Automatically inferred, defaults to `"utf-8"`.
 
 ### Errors Handled
 * `403 Forbidden`:
@@ -19,11 +22,12 @@ These HTTP handlers serve static text files from specific directories on disk. T
 * `404 Not Found`: If the requested file does not exist
 * `500 Internal Server Error`: If an API path (`/api/...`) is accidentally routed here
 
+---
 
 ## URLs
 
-### `/{fn:.*}`
-**Description:** Serves static files from the `paths.clientRoot` directory for the main Client-facing interface.
+### GET `/`
+**Description:** Serves static files from the `CLIENT_ROOT` directory for the main Client-facing interface.
 
 **Example Use Case:**
 Accessing the root index page:
@@ -31,8 +35,8 @@ Accessing the root index page:
 GET /index.html
 ```
 
-### `/search/{fn:.*}`
-**Description:** Serves static files from the `paths.searchRoot` directory for the Search interface.
+### GET `/search/`
+**Description:** Serves static files from the `SEARCH_ROOT` directory for the Search interface.
 
 **Example Use Case:**
 Requesting the Search UI homepage:
@@ -40,8 +44,8 @@ Requesting the Search UI homepage:
 GET /search/index.html
 ```
 
-### `/admin/{fn:.*}`
-**Description:** Serves static files from the `paths.adminRoot` directory for the Admin panel.
+### GET `/admin/`
+**Description:** Serves static files from the `ADMIN_ROOT` directory for the Admin panel.
 
 **Example Use Case:**
 Loading the Admin JavaScript logic:

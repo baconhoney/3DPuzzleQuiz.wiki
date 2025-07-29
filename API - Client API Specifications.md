@@ -1,190 +1,170 @@
-# `/api/client` — Client Quiz API Documentation
+# `clientAPI.py` Specifications
 
-These API endpoints support the client quiz experience by providing questions, accepting user answers, and returning scores. All communication is done via HTTP requests and JSON.
+This module defines **client-facing API endpoints** under the `/api/client` prefix. These endpoints serve quiz state and questions, allow clients to submit and retrieve answers, and handle websocket connections.
 
 ---
 
-## Common Requirements
+## `GET /api/client/getQuizState`
 
-* **Base URL:** `/api/client`
-* **Content-Type (for POST requests):** `application/json`
-* **Supported Languages:** Defined in `utils.SupportedLanguages` (e.g., `"hu"`, `"en"`, etc.)
+### Description:
+Returns the current quiz state (phase).
+
+### Response:
+```json
+{
+    "state": "running"
+}
+```
+* `state`: Current quiz state as a string (one of `"idle"`, `"running"`, or `"scoring"`).
+
+### Errors:
+* None expected.
 
 ---
 
 ## `GET /api/client/getQuestions`
 
-**Description:** Retrieves the list of buildings used in the current quiz, localized to the requested language.
+### Description:
+Returns the set of questions (buildings) for the current quiz round, localized to the requested language.
 
-### Query Parameters
+### Query Parameters:
+* `lang`: Required. Language code (one of `"hu"` or `"en"`).
 
-* `lang`: type `string`, required — must be one of the supported languages.
+**Example:**
+`GET /api/client/getQuestions?lang=en`
 
-### Response Format (JSON):
-
+### Response:
 ```json
 {
-  "0": {
-    "building_id": <2000..9999>,
-    "name": "<name>",
-    "country": "<country",
-    "city": "<city>"
-  },
-  ...
+    "0": {"id": 2000, "name": "Colosseum", "country": "Italy", "city": "Rome"},
+    "1": { ... },
+    ...
 }
 ```
 
-**JSON:**
+* *key*: Question index.
+* `id`: ID of the building, `2000 <= id <= 9999`.
+* `name`: Localized name of the building.
+* `country`: Localized country.
+* `city`: Localized city.
 
-* `"index"`: type `string`, a unique key for each entry in the response
-
-  * `"building_id"`: type `int`, ID of the building
-  * `"name"`: type `string`, localized name of the building
-  * `"country"`: type `string`, localized country name
-  * `"city"`: type `string`, localized city name
-
-### Errors
-
-* `400 Bad Request`: if `lang` is missing or not supported
-
-### Example Request
-
-```http
-GET /api/client/getQuestions?lang=en
-```
+### Errors:
+* **400 Bad Request**:
+  * Missing `lang` parameter.
+  * Unsupported language code.
 
 ---
 
 ## `POST /api/client/uploadAnswers`
 
-**Description:** Accepts a team's answers and saves them to the database, returning a unique `teamID`.
+### Description:
+Uploads a team's answers to the database and calculates their score.
 
-### Request Body Format (JSON):
-
+### Request Body:
 ```json
 {
-  "name": "Team Alpha",
-  "lang": "en",
-  "answers": {
-    "0": {
-      "building_id": 1,
-      "answer": 2
-    },
-    "1": {
-      "building_id": 3,
-      "answer": 1
+    "name": "Team Rocket",
+    "lang": "en",
+    "answers": {
+        "0": {"id": 1, "answer": 2},
+        "1": { ... },
+        ...
     }
-  }
 }
 ```
+* `name`: Team name (required).
+* `lang`: Language code (must be supported).
+* `answers`: Object, mapping question indices to submitted answers:
+  * *key*: Question index.
+  * `id`: the building's ID.
+  * `answer`: the number entered for that building.
 
-**JSON:**
-
-* `"name"`: type `string`, used for storing the team's display name
-* `"lang"`: type `string`, used to store the quiz language (must be supported)
-* `"answers"`: dictionary where each key represents an answer entry
-
-  * `"building_id"`: type `int`, the building this answer corresponds to
-  * `"answer"`: type `int`, the user’s submitted answer
-
-### Successful Response:
-
+### Response:
 ```json
 {
-  "teamID": 42
+  "teamID": 9876543210
 }
 ```
+* `teamID`: Unique identifier for the submitted team, `5e9 <= teamID <= 1e10-1`.
 
-**JSON:**
-
-* `"teamID"`: type `int`, the unique ID assigned to the submitted team
-
-### Errors
-
-* `400 Bad Request`: if any of `"name"`, `"lang"`, or `"answers"` is missing or invalid
-* `500 Internal Server Error`: if the database operation fails
-
-### Example Request
-
-```http
-POST /api/client/uploadAnswers
-Content-Type: application/json
-
-{
-  "name": "Team Alpha",
-  "lang": "en",
-  "answers": {
-    "0": { "building_id": 1, "answer": 2 },
-    "1": { "building_id": 3, "answer": 1 }
-  }
-}
-```
+### Errors:
+* **400 Bad Request**:
+  * Missing fields: `"name"`, `"lang"`, or `"answers"`.
+  * Invalid or unsupported language code.
+* **500 Internal Server Error**:
+  * Any unexpected failure during DB operations.
 
 ---
 
 ## `GET /api/client/getAnswers`
 
-**Description:** Fetches the submitted answers and score for a given team.
+### Description:
+Returns the submitted answers and final score for a team by ID.
 
-### Query Parameters
-
-* `teamID`: type `string`, required — the unique team ID assigned during submission
-
-### Response Format (JSON):
-
-```json
-{
-  "quizdata": {
-    "0": {
-      "name": "Eiffel Tower",
-      "country": "France",
-      "city": "Paris",
-      "number": 2,
-      "correct": true
-    },
-    ...
-  },
-  "score": 1,
-  "submittedAt": "2025-07-28T15:22:33.111"
-}
-```
-
-**JSON:**
-
-* `"quizdata"`: dictionary of answered questions
-
-  * `"name"`: type `string`, localized name of the building
-  * `"country"`: type `string`, localized country name
-  * `"city"`: type `string`, localized city name
-  * `"number"`: type `int`, the answer submitted by the user
-  * `"correct"`: type `bool`, whether the answer was correct
-* `"score"`: type `int`, number of correct answers
-* `"submittedAt"`: type `string` (ISO datetime), timestamp of submission
-
-### Errors
-
-* `400 Bad Request`: if `teamID` is missing
-* `404 Not Found`: if no team exists with the given `teamID`
-
-### Example Request
-
-```http
-GET /api/client/getAnswers?teamID=42
-```
-
----
-
-## `GET|POST /api/client/{fn}` — Not Found Handlers
-
-These catch-all handlers return a 404 response for any undefined `/api/client/*` endpoint.
+### Query Parameters:
+* `teamID`: Required. ID of the team to look up.
 
 **Example:**
+`GET /api/client/getAnswers?teamID=9876543210`
 
-```http
-GET /api/client/unknownEndpoint
-→ 404 Not Found: API GET endpoint 'unknownEndpoint' doesn't exist.
+### Response:
+```json
+{
+    "quizdata": {
+        "0": {"name": "Colosseum", "country": "Italy", "city": "Rome", "answers": 2, "correct": true},
+        "1": { ... },
+        ...
+    },
+    "score": 15,
+    "submittedAt": "2025-07-29T13:45:12.000"
+}
 ```
+* `quizdata`: Mapping of answered questions.
+  * *key*: Question index.
+  * `name`: Localized name of the building.
+  * `country`: Localized country.
+  * `city`: Localized city.
+  * `answers`: Submitted answer value.
+  * `correct`: Whether the answer was correct.
+* `score`: Number of correct answers.
+* `submittedAt`: ISO-formatted timestamp.
+
+### Errors:
+* **400 Bad Request**: Missing `teamID` parameter.
+* **404 Not Found**: No team with the given ID.
 
 ---
 
-Let me know if you’d like a downloadable version or OpenAPI-style format next!
+## `GET /api/client/events`
+
+### Description:
+Establishes a **WebSocket** connection for real-time updates/events during the quiz.
+
+### Behavior:
+* Accepts a WebSocket handshake.
+* Tracks client connection/disconnection.
+* Sends `events` as json:
+  ```json
+  {
+      "event": <"quizStarted" | "quizEnded" | "resultsReady">,
+      "timestamp": "<YYYY-MM-DDTHH:MM:SS.sss>"
+  }
+  ```
+  where `timestamp` means (event `->` meaning):
+  - quizStarted `->` quiz ending time
+  - quizEnded `->` expected results-ready time
+  - resultsReady `->` next quiz start time
+
+### Errors:
+* **WebSocket connection error**: Logged if something goes wrong during interaction.
+
+---
+
+## `GET|POST /api/client/*`
+
+### Description:
+Catches unrecognized `GET` and `POST` endpoints under `/api/client` and returns:
+* **404 Not Found**, with a message like:
+  ```
+  API-Client GET endpoint 'xyz' doesn't exist.
+  ```
