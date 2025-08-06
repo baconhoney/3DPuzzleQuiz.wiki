@@ -1,6 +1,6 @@
 # `adminAPI` Specifications
 
-This module defines **admin-facing API endpoints** under the `/api/admin` prefix. These endpoints are used to manage quiz state, retrieve quiz and team data, upload quiz answers manually, and manage print jobs.
+This module defines **admin-facing API endpoints** under the `/api/admin` prefix. These endpoints allow administrators to manage quiz state, retrieve building and team data, submit answers manually (e.g., from paper quizzes), and queue print jobs.
 
 ---
 
@@ -8,7 +8,7 @@ This module defines **admin-facing API endpoints** under the `/api/admin` prefix
 
 ### Description:
 
-Returns the current quiz phase, current quiz number, and the timestamp for the next quiz.
+Returns the current quiz state, quiz number, and the timestamp of the next quiz.
 
 ### Response:
 
@@ -20,13 +20,13 @@ Returns the current quiz phase, current quiz number, and the timestamp for the n
 }
 ```
 
-* `phase`: Current quiz state (`"idle"`, `"running"`, or `"scoring"`).
-* `currentQuizNumber`: Quiz round number.
-* `nextQuizAt`: ISO timestamp of the upcoming quiz.
+* `phase`: Quiz phase (`"idle"`, `"running"`, or `"scoring"`).
+* `currentQuizNumber`: Current quiz round number.
+* `nextQuizAt`: ISO-formatted string representing the next quiz time.
 
 ### Errors:
 
-* None expected.
+* None.
 
 ---
 
@@ -34,30 +34,37 @@ Returns the current quiz phase, current quiz number, and the timestamp for the n
 
 ### Description:
 
-Returns data for all buildings in the database, including their coordinates, correct answers, and all localized fields.
+Returns a list of all buildings in the database, including their location, correct answers, and all localized names.
 
 ### Response:
 
 ```json
-{
-    "0": {"id": 2000, "box": 1000, "answer": 68, "name_*": "Colosseum", "country_*": "Italy", "city_*": "Rome", ... },
-    "1": { ... },
+[
+    {
+        "id": 2000,
+        "box": 1000,
+        "answer": 68,
+        "name_en": "Colosseum",
+        "country_en": "Italy",
+        "city_en": "Rome",
+        "name_hu": "Colosseum",
+        "country_hu": "Olaszország",
+        "city_hu": "Róma"
+    },
     ...
-}
+]
 ```
-* Each entry includes:
-  * *key*: Question index.
-  * `id`: ID of the building, `2000 <= id <= 9999`.
-  * `box`: ID of the box the building is transported in.
-  * `answer`: Correct answer index.
-  * `name_*`: Localized name fields for each supported language.
-  * `country_*`: Localized country fields for each supported language.
-  * `city_*`: Localized city fields for each supported language.
-    `*` is the localisation language code
+
+* Each object contains:
+
+  * `id`: Unique building ID.
+  * `box`: Physical box/container ID.
+  * `answer`: Correct numeric answer.
+  * `name_*`, `country_*`, `city_*`: Localized fields (`*` is the language code like `en`, `hu`).
 
 ### Errors:
 
-* None expected.
+* None.
 
 ---
 
@@ -65,21 +72,29 @@ Returns data for all buildings in the database, including their coordinates, cor
 
 ### Description:
 
-Returns the leaderboard of all teams from the current quiz round, sorted by score descending then submittedAt ascending.
+Returns the leaderboard for the current quiz round, sorted by score (descending) and submission time (ascending).
 
 ### Response:
 
 ```json
-{
-    "0": {"id": 42, "name": "Team Rocket", "score": 3, "submittedAt": "2025-07-29T14:21:45.000"},
-    "1": { ... },
+[
+    {
+        "id": 42,
+        "name": "Team Rocket",
+        "language": "en",
+        "quizSize": 20,
+        "score": 3,
+        "submittedAt": "2025-07-29T14:21:45.000"
+    },
     ...
-}
+]
 ```
+
+* Each object represents one team's result.
 
 ### Errors:
 
-* None expected.
+* None.
 
 ---
 
@@ -87,11 +102,11 @@ Returns the leaderboard of all teams from the current quiz round, sorted by scor
 
 ### Description:
 
-Returns the quiz submission data for a specific team.
+Returns the full quiz submission data for a given team.
 
 ### Query Parameters:
 
-* `teamID`: ID of the team to retrieve data for.
+* `teamID`: Required. Numeric team identifier.
 
 **Example:**
 `GET /api/admin/getQuizdata?teamID=9876543210`
@@ -100,30 +115,33 @@ Returns the quiz submission data for a specific team.
 
 ```json
 {
-    "0": {
-        "name": "Colosseum",
-        "country": "Italy",
-        "city": "Rome",
-        "number": 4,
-        "correct": true
-    },
-    ...
+    "score": 15,
+    "submittedAt": "2025-07-29T13:45:12.000",
+    "quizdata": [
+        {
+            "name": "Colosseum",
+            "country": "Italy",
+            "city": "Rome",
+            "answers": 4,
+            "correct": true
+        },
+        ...
+    ]
 }
 ```
 
-* Each entry contains:
-  * *key*: Question index.
-  * `id`: ID of the building, `2000 <= id <= 9999`.
-  * `name`: Localized name of the building.
-  * `country`: Localized country.
-  * `city`: Localized city.
-  * `number`: Submitted answer.
-  * `correct`: Boolean indicating whether the answer was correct.
+* `score`: Number of correct answers.
+* `submittedAt`: ISO timestamp of submission.
+* `quizdata`: A list of answer objects submitted by the team.
+
+  * `name`, `country`, `city`: Localized building details.
+  * `answers`: Submitted answer.
+  * `correct`: Boolean indicating correctness.
 
 ### Errors:
 
-* **400 Bad Request**: Missing `teamID` parameter.
-* **404 Not Found**: No team found for the given ID.
+* **400 Bad Request**: Missing or invalid `teamID`.
+* **404 Not Found**: Team not found for the given ID.
 
 ---
 
@@ -131,42 +149,42 @@ Returns the quiz submission data for a specific team.
 
 ### Description:
 
-Allows an admin to submit answers for a quiz manually (same structure as client upload but used for paper results).
+Submits a manually collected quiz on behalf of a team.
 
 ### Request Body:
 
 ```json
 {
-    "id": "admin-team-id",
+    "teamID": 1234567890,
     "name": "Team Paper",
     "lang": "en",
-    "answers": {
-        "0": { "building_id": 1, "answer": 2 },
+    "answers": [
+        { "id": 1, "answer": 2 },
+        { "id": 2, "answer": 3 },
         ...
-    }
+    ]
 }
 ```
 
-* `id`: Arbitrary identifier (used for naming/logging).
+* `teamID`: Numeric ID for the team (should be pre-created).
 * `name`: Team name.
 * `lang`: Language code.
-* `answers`: Map of answers per question index.
+* `answers`: A list of answer objects.
 
 ### Response:
 
-```json
-{
-  "teamID": 9876543211
-}
-```
+* **200 OK**: Quiz submitted successfully.
 
 ### Errors:
 
 * **400 Bad Request**:
-  * Missing fields: `"id"`, `"name"`, `"lang"`, or `"answers"`.
-  * Invalid language or incorrect number of answers.
 
-* **500 Internal Server Error**: Any DB failure during insert.
+  * Missing or invalid fields: `teamID`, `name`, `lang`, or `answers`.
+  * Invalid language or answer list format.
+
+* **500 Internal Server Error**:
+
+  * Database failure during update or insert.
 
 ---
 
@@ -174,32 +192,32 @@ Allows an admin to submit answers for a quiz manually (same structure as client 
 
 ### Description:
 
-Queues a print job for paper quizzes.
+Queues a print job to generate paper quiz sheets.
 
 ### Request Body:
 
 ```json
 {
-    "numberOfTests": "5",
+    "numberOfTests": 5,
     "language": "en",
     "size": 20
 }
 ```
 
-* `numberOfTests`: How many copies to generate (string of an integer).
-* `language`: Language code for the quiz.
-* `size`: Quiz size.
+* `numberOfTests`: The number of sheets to generate and print.
+* `language`: Language code (`"en"` or `"hu"`).
+* `size`: Quiz size (`20` or `100`).
 
 ### Response:
 
-* **200 OK**: Job accepted and queued.
+* **200 OK**: Print job accepted and processed.
 
 ### Errors:
 
 * **400 Bad Request**:
 
   * Missing or non-numeric `numberOfTests`.
-  * Invalid `language` or `size`.
+  * Invalid or unsupported `language` or `size`.
 
 ---
 
@@ -207,12 +225,18 @@ Queues a print job for paper quizzes.
 
 ### Description:
 
-Catches all unrecognized `GET` and `POST` endpoints under `/api/admin`.
+Handles all unknown `GET` and `POST` requests under `/api/admin`.
 
 ### Response:
 
-* **404 Not Found**, with a message like:
+* **404 Not Found**:
 
   ```
   API GET endpoint 'xyz' doesn't exist.
+  ```
+
+  or
+
+  ```
+  API POST endpoint 'xyz' doesn't exist.
   ```

@@ -1,6 +1,6 @@
 # `clientAPI` Specifications
 
-This module defines **client-facing API endpoints** under the `/api/client` prefix. These endpoints serve quiz state and questions, allow clients to submit and retrieve answers, and handle websocket connections.
+This module defines **client-facing API endpoints** under the `/api/client` prefix. These endpoints allow clients to interact with the quiz system: retrieving quiz state and questions, submitting answers, reviewing results, and subscribing to real-time events via WebSocket.
 
 ---
 
@@ -8,21 +8,21 @@ This module defines **client-facing API endpoints** under the `/api/client` pref
 
 ### Description:
 
-Returns the current quiz state (phase).
+Returns the current quiz phase as a string.
 
 ### Response:
 
 ```json
 {
-    "state": "running"
+    "phase": "running"
 }
 ```
 
-* `state`: Current quiz state as a string (one of `"idle"`, `"running"`, or `"scoring"`).
+* `phase`: One of `"idle"`, `"running"`, or `"scoring"`.
 
 ### Errors:
 
-* None expected.
+* None.
 
 ---
 
@@ -30,12 +30,12 @@ Returns the current quiz state (phase).
 
 ### Description:
 
-Returns the set of questions (buildings) for the current quiz round, localized to the requested language and filtered by quiz size.
+Returns the quiz questions (buildings) for the current quiz round, localized by language and filtered by quiz size.
 
 ### Query Parameters:
 
-* `lang`: Required. Language code (one of `"hu"` or `"en"`).
-* `size`: Required. Quiz size (one of `20` or `100`).
+* `lang`: Required. Language code (`"hu"` or `"en"`).
+* `size`: Required. Quiz size (`20` or `100`).
 
 **Example:**
 `GET /api/client/getQuestions?lang=en&size=20`
@@ -43,25 +43,21 @@ Returns the set of questions (buildings) for the current quiz round, localized t
 ### Response:
 
 ```json
-{
-    "0": {"id": 2000, "name": "Colosseum", "country": "Italy", "city": "Rome"},
-    "1": { ... },
+[
+    {"id": 123, "name": "Colosseum", "country": "Italy", "city": "Rome"},
+    {"id": 124, "name": "Eiffel Tower", "country": "France", "city": "Paris"},
     ...
-}
+]
 ```
 
-* *key*: Question index.
-* `id`: ID of the building.
-* `name`: Localized name of the building.
-* `country`: Localized country.
-* `city`: Localized city.
+* Each object represents a localized building/question.
 
 ### Errors:
 
 * **400 Bad Request**:
 
-  * Missing `lang` or `size` parameter.
-  * Unsupported language or quiz size.
+  * Missing or invalid `lang`.
+  * Missing or invalid `size`.
 
 ---
 
@@ -69,7 +65,7 @@ Returns the set of questions (buildings) for the current quiz round, localized t
 
 ### Description:
 
-Uploads a team's answers to the database, evaluates them, and returns the generated team ID.
+Submits a team's answers. If valid, the server stores them and returns a generated `teamID`.
 
 ### Request Body:
 
@@ -77,39 +73,43 @@ Uploads a team's answers to the database, evaluates them, and returns the genera
 {
     "name": "Team Rocket",
     "lang": "en",
-    "answers": {
-        "0": {"building_id": 1, "answer": 2},
-        "1": { ... },
+    "answers": [
+        {"id": 101, "answer": 1},
+        {"id": 102, "answer": 2},
         ...
-    }
+    ]
 }
 ```
 
 * `name`: Team name (required).
-* `lang`: Language code (must be supported).
-* `answers`: Object mapping question indices to answers:
-  * *key*: Question index.
-  * `building_id`: ID of the building answered.
-  * `answer`: Submitted answer number.
+* `lang`: Language code (`"en"` or `"hu"`) (required).
+* `answers`: A list of submitted answers (required).
+
+  * Each item includes:
+
+    * `id`: ID of the building.
+    * `answer`: Submitted numeric answer.
 
 ### Response:
 
 ```json
 {
-  "teamID": 9876543210
+    "teamID": 9876543210
 }
 ```
 
-* `teamID`: Unique identifier for the submitted team, `5e9 <= teamID <= 1e10-1`.
+* `teamID`: Unique numeric team identifier (`5e9 <= teamID < 1e10`).
 
 ### Errors:
 
 * **400 Bad Request**:
-  * Missing required fields: `"name"`, `"lang"`, or `"answers"`.
-  * Unsupported language code.
-  * Invalid number of answers.
+
+  * Missing or invalid `"name"`, `"lang"`, or `"answers"`.
+  * `answers` is not a list or is improperly formatted.
+  * Number of answers does not match quiz size.
 
 * **500 Internal Server Error**:
+
   * Unexpected failure during database operations.
 
 ---
@@ -118,11 +118,11 @@ Uploads a team's answers to the database, evaluates them, and returns the genera
 
 ### Description:
 
-Returns the submitted answers and score for a team identified by their `teamID`.
+Returns a team's submitted answers, including which were correct, their total score, and submission timestamp.
 
 ### Query Parameters:
 
-* `teamID`: Required. ID of the team to look up.
+* `teamID`: Required. Numeric team ID.
 
 **Example:**
 `GET /api/client/getAnswers?teamID=9876543210`
@@ -131,31 +131,29 @@ Returns the submitted answers and score for a team identified by their `teamID`.
 
 ```json
 {
-    "quizdata": {
-        "0": {"name": "Colosseum", "country": "Italy", "city": "Rome", "answers": 2, "correct": true},
-        "1": { ... },
-        ...
-    },
     "score": 15,
-    "submittedAt": "2025-07-29T13:45:12.000"
+    "submittedAt": "2025-07-29T13:45:12.000",
+    "quizdata": [
+        {"name": "Colosseum", "country": "Italy", "city": "Rome", "answers": 2, "correct": true},
+        {"name": "Eiffel Tower", "country": "France", "city": "Paris", "answers": 1, "correct": false},
+        ...
+    ]
 }
 ```
 
-* `quizdata`: Mapping of answered questions.
-  * *key*: Question index.
-  * `name`: Localized name of the building.
-  * `country`: Localized country.
-  * `city`: Localized city.
-  * `answers`: Submitted answer value.
-  * `correct`: Boolean indicating correctness.
-
 * `score`: Total number of correct answers.
-* `submittedAt`: ISO-formatted timestamp of submission.
+* `submittedAt`: ISO 8601 formatted timestamp.
+* `quizdata`: A list of answered questions.
+
+  * `name`, `country`, `city`: Localized building info.
+  * `answers`: Submitted answer.
+  * `correct`: Boolean indicating correctness.
 
 ### Errors:
 
-* **400 Bad Request**: Missing `teamID` parameter.
-* **404 Not Found**: No team found for the given ID.
+* **400 Bad Request**:
+
+  * Missing or invalid `teamID`.
 
 ---
 
@@ -163,30 +161,33 @@ Returns the submitted answers and score for a team identified by their `teamID`.
 
 ### Description:
 
-Establishes a **WebSocket** connection for real-time quiz event notifications.
+Upgrades to a **WebSocket** connection for receiving real-time quiz events.
 
 ### Behavior:
 
-* Accepts a WebSocket handshake.
-* Tracks connection and disconnection.
-* Sends `events` in the following format:
+* Accepts WebSocket connections.
+* Adds/removes clients to a global client set.
+* Sends structured event messages to clients.
 
-  ```json
-  {
-      "event": "quizStarted",
-      "timestamp": "2025-07-29T13:50:00.000"
-  }
-  ```
+### Event Format:
 
-  Where `event` is one of:
+```json
+{
+    "event": "quizStarted",
+    "timestamp": "2025-07-29T13:50:00.000"
+}
+```
 
-  * `"quizStarted"` → Timestamp is the quiz ending time.
-  * `"quizEnded"` → Timestamp is the expected results-ready time.
-  * `"resultsReady"` → Timestamp is the next quiz start time.
+* `event`: One of:
+
+  * `"quizStarted"` – Indicates quiz start.
+  * `"quizEnded"` – Indicates quiz end.
+  * `"resultsReady"` – Indicates results are ready.
+* `timestamp`: ISO-formatted timestamp relevant to the event.
 
 ### Errors:
 
-* **WebSocket connection error**: Logged internally.
+* Errors during WebSocket operations are logged but not returned to clients.
 
 ---
 
@@ -194,10 +195,18 @@ Establishes a **WebSocket** connection for real-time quiz event notifications.
 
 ### Description:
 
-Catches unrecognized `GET` and `POST` endpoints under `/api/client` and returns:
+Catches all undefined `GET` and `POST` requests under `/api/client`.
 
-* **404 Not Found**, with a message like:
+### Response:
 
-  ```
+* **404 Not Found**:
+
+  ```text
   API-Client GET endpoint 'unknown' doesn't exist.
+  ```
+
+  or
+
+  ```text
+  API-Client POST endpoint 'unknown' doesn't exist.
   ```
