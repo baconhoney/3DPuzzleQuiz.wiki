@@ -192,32 +192,96 @@ Submits a manually collected quiz on behalf of a team.
 
 ### Description:
 
-Queues a print job to generate paper quiz sheets.
+Queues a print job to generate paper quiz sheets in the specified language and size.
 
 ### Request Body:
 
 ```json
 {
-    "numberOfTests": 5,
+    "copyCount": 5,
     "language": "en",
-    "size": 20
+    "quizSize": 20
 }
 ```
 
-* `numberOfTests`: The number of sheets to generate and print.
+* `copyCount`: Number of copies to generate (must be a positive integer).
 * `language`: Language code (`"en"` or `"hu"`).
-* `size`: Quiz size (`20` or `100`).
+* `quizSize`: Quiz size (`20` or `100`).
 
 ### Response:
 
-* **200 OK**: Print job accepted and processed.
+* **200 OK**: Print job successfully queued.
 
 ### Errors:
 
 * **400 Bad Request**:
 
-  * Missing or non-numeric `numberOfTests`.
-  * Invalid or unsupported `language` or `size`.
+  * `copyCount` is missing, not an integer or smaller than 1.
+  * Invalid or missing `language`.
+  * Invalid or missing `quizSize`.
+
+---
+
+## `POST /api/admin/nextPhase`
+
+### Description:
+
+Manually transitions the quiz to the next phase, scheduled to change at the provided timestamp.
+
+### Request Body:
+
+```json
+{
+    "currentPhase": "running",
+    "nextPhase": "scoring",
+    "nextPhaseChangeAt": "2025-07-30T15:30:00.000"
+}
+```
+
+* `currentPhase`: The current phase as known by the client (`"idle"`, `"running"`, `"scoring"`).
+* `nextPhase`: The expected next phase (`"running"` → `"scoring"`, etc.).
+* `nextPhaseChangeAt`: ISO timestamp for when the next phase-change after this is one is expected to happen.
+
+### Response:
+
+* **200 OK**: Phase updated successfully.
+
+### Errors:
+
+* **400 Bad Request**:
+
+  * `currentPhase` or `nextPhase` is missing or invalid.
+  * `nextPhaseChangeAt` is missing or not a valid ISO timestamp.
+  * `currentPhase` does not match the actual server-side phase.
+  * `nextPhase` is not the correct next phase based on the current phase.
+
+---
+
+## `POST /api/admin/setNextPhaseChangeAt`
+
+### Description:
+
+Manually sets the `nextPhaseChangeAt` timestamp for when the next phase should be expected, without changing the current phase.
+
+### Request Body:
+
+```json
+{
+    "nextPhaseChangeAt": "2025-07-30T15:30:00.000"
+}
+```
+
+* `nextPhaseChangeAt`: ISO-formatted timestamp for the next scheduled phase change.
+
+### Response:
+
+* **200 OK**: Timestamp updated.
+
+### Errors:
+
+* **400 Bad Request**:
+
+  * `nextPhaseChangeAt` is missing or invalid.
 
 ---
 
