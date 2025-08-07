@@ -7,7 +7,7 @@ These HTTP handlers serve static text files from specific directories on disk. T
 # General info
 
 ### Expected Inputs
-* None. These endpoints serve static files based solely on the request path.
+* None. These endpoints serve static files based only on the request path.
 
 ### Returns
 `httpResponse` object with:
