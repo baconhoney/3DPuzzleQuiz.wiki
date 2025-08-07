@@ -6,7 +6,7 @@ This module defines **client-facing API endpoints** under the `/api/client` pref
 
 ---
 
-## `GET /api/client/getQuizState`
+## `GET /api/client/getQuizPhase`
 
 ### Description:
 Returns the current quiz phase as a string.
@@ -14,11 +14,13 @@ Returns the current quiz phase as a string.
 ### Response:
 ```json
 {
-    "phase": "running"
+    "phase": "running",
+    "nextPhaseChangeAt": "2025-08-01T12:00:00.000"
 }
 ```
 
 * `phase`: One of `"idle"`, `"running"`, or `"scoring"`.
+* `nextPhaseChangeAt`: The expected time of the next phase-change.
 
 ### Errors:
 * None.
@@ -39,14 +41,18 @@ Returns the quiz questions (buildings) for the current quiz round, localized by 
 
 ### Response:
 ```json
-[
-    {"id":6558, "name":"Smolny Convent", "location":"Saint Petersburg, Russia"},
-    {"id":2795, "name":"St. Patrick cathedral", "location":"New York, United States of America"},
-    ...
-]
+{
+    "nextPhaseChangeAt": "2025-08-01T12:00:00.000",
+    "questions": [
+        {"id": 6558, "name": "Smolny Convent", "location": "Saint Petersburg, Russia"},
+        {"id": 2795, "name": "St. Patrick cathedral", "location": "New York, United States of America"},
+        ...
+    ]
+}
 ```
 
-* Each entry is a question:
+* `nextPhaseChangeAt`: The expected time of the next phase-change.
+* `questions`: List of the questions. Each entry is a question:
   * `id`: ID of the building (for returning with the answer).
   * `name`: Localised name of the building.
   * `location`: Localised location of the building.
@@ -85,11 +91,13 @@ Submits a team's answers. If valid, the server stores them and returns a generat
 ### Response:
 ```json
 {
-    "teamID": 9876543210
+    "teamID": 9876543210,
+    "nextPhaseChangeAt": "2025-08-01T12:00:00.000"
 }
 ```
 
 * `teamID`: Unique numeric team identifier (`5e9 <= teamID < 1e10`).
+* `nextPhaseChangeAt`: The expected time of the next phase-change.
 
 ### Errors:
 * **400 Bad Request**:
@@ -116,28 +124,32 @@ Returns a team's submitted answers, including which were correct, their total sc
 ### Response:
 ```json
 {
-    "score": 15,
-    "submittedAt": "2025-08-01T12:00:00.000",
-    "quizdata": [
-        {
-            "id": 6558,
-            "name": "Smolny Convent",
-            "location": "Saint Petersburg, Russia",
-            "answer": 34,
-            "correct": true
-        },
-        ...
-    ]
+    "nextPhaseChangeAt": "2025-08-01T12:00:00.000",
+    "answers": {
+        "score": 15,
+        "submittedAt": "2025-08-01T12:00:00.000",
+        "quizdata": [
+            {
+                "id": 6558,
+                "name": "Smolny Convent",
+                "location": "Saint Petersburg, Russia",
+                "answer": 34,
+                "correct": true
+            },
+            ...
+        ]
+    }
 }
 ```
-
-* `score`: Total number of correct answers.
-* `submittedAt`: ISO 8601 formatted timestamp.
-* `quizdata`: A list of answered questions.
-  * `name`: Localised name of the building.
-  * `location`: Localised location of the building.
-  * `answers`: Submitted answer.
-  * `correct`: Boolean indicating if the answer was correct.
+* `nextPhaseChangeAt`: The expected time of the next phase-change.
+* `answers`: The answers requested.
+  * `score`: Total number of correct answers.
+  * `submittedAt`: ISO 8601 formatted timestamp.
+  * `quizdata`: A list of answered questions.
+    * `name`: Localised name of the building.
+    * `location`: Localised location of the building.
+    * `answers`: Submitted answer.
+    * `correct`: Boolean indicating if the answer was correct.
 
 ### Errors:
 * **400 Bad Request**:
@@ -158,18 +170,18 @@ Path to a **WebSocket** connection for receiving real-time quiz events.
 ```json
 {
     "event": "quizStarted",
-    "timestamp": "2025-07-29T13:50:00.000"
+    "nextPhaseChangeAt": "2025-07-29T13:50:00.000"
 }
 ```
 
 * `event`: One of `"quizStarted"`, `"quizEnded"` or `"resultsReady"`
-* `timestamp`: ISO-formatted timestamp relevant to the event.
+* `nextPhaseChangeAt`: ISO-formatted timestamp relevant to the event.
 
-|      Event      |                   Timestamp                  |    Phase    |
-| :-------------: | -------------------------------------------- | :---------: |
-|`"quizStarted"`  | Expected time of the answering phase ending. | `"running"` |
-|`"quizEnded"`    | Expected time of results getting published.  | `"scoring"` |
-|`"resultsReady"` | Expected start of the next quiz game.        | `"idle"`    |
+|      Event      |               NextPhaseChangeAt              | Internal phase |
+| :-------------: | -------------------------------------------- | :------------: |
+|`"quizStarted"`  | Expected time of the answering phase ending. | `"running"`    |
+|`"quizEnded"`    | Expected time of results getting published.  | `"scoring"`    |
+|`"resultsReady"` | Expected start of the next quiz game.        | `"idle"`       |
 
 ### Errors:
 * Errors during WebSocket operations are logged but not returned to clients.

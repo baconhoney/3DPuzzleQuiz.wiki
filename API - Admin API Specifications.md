@@ -41,6 +41,7 @@ Returns a list of all buildings in the database, including their location, corre
         "id": 2762,
         "box": 1320,
         "answer": 32,
+        "type": "hajó",
         "name_hu": "Sky Tower",
         "location_hu": "Új-Zéland, Auckland",
         "name_en": "Sky tower",
@@ -54,6 +55,7 @@ Returns a list of all buildings in the database, including their location, corre
   * `id`: Unique building ID.
   * `box`: Physical box ID if exists (can be `null`).
   * `answer`: Correct numeric answer (if building is in use, `null` otherwise).
+  * `type`: The type of the building in hungarian.
   * `name_*`, `location_*`: Localized fields (`*` is the language code like `en`, `hu`).
 
 ### Errors:
