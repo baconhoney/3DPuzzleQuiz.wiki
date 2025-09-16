@@ -1,265 +1,237 @@
-# `adminAPI` Specifications
+# Admin API Specification
 
-This module defines **admin-facing API endpoints** under the `/api/admin` prefix. These endpoints allow administrators to manage quiz state, retrieve building and team data, submit answers manually (e.g., from paper quizzes), and queue print jobs.
-
-`POST` requests and all `200: OK` responses are stringified JSON objects.
+Base URL: `/api/admin`
 
 ---
 
-## `GET /api/admin/getStates`
+## **GET /getStates**
 
-### Description:
-Returns the current quiz state, quiz number, and the timestamp of the next quiz.
+**Response JSON**
 
-### Response:
 ```json
 {
-    "phase": "running",
-    "currentQuizNumber": 5,
-    "nextPhaseChangeAt": "2025-07-30T15:00:00.000"
+  "phase": "<string>",              // Current quiz phase
+  "currentQuizRound": <int>,        // Current round number
+  "nextPhaseChangeAt": "<string>"   // ISO timestamp of next phase change
 }
 ```
 
-* `phase`: Quiz phase (`"idle"`, `"running"`, or `"scoring"`).
-* `currentQuizNumber`: Current quiz round number.
-* `nextPhaseChangeAt`: ISO-formatted string representing the next quiz time.
-
-### Errors:
-* None.
-
 ---
 
-## `GET /api/admin/getAllBuildingsData`
+## **GET /getAllBuildingsData**
 
-### Description:
-Returns a list of all buildings in the database, including their location, correct answers, and all localized names.
+**Response JSON**
 
-### Response:
 ```json
 [
-    {
-        "id": 2762,
-        "box": 1320,
-        "answer": 32,
-        "type": "hajó",
-        "name_hu": "Sky Tower",
-        "location_hu": "Új-Zéland, Auckland",
-        "name_en": "Sky tower",
-        "location_en": "Auckland, New-Zealand"
-    },
+  {
+    "id": <int>,
+    "box": "<string>",
+    "answer": "<string>",
+    "type": "<string>",
+    "name_<lang>": "<string>",
+    "location_<lang>": "<string>",
     ...
+  },
+  ...
 ]
 ```
 
-* Each object contains:
-  * `id`: Unique building ID.
-  * `box`: Physical box ID if exists (can be `null`).
-  * `answer`: Correct numeric answer (if building is in use, `null` otherwise).
-  * `type`: The type of the building in hungarian.
-  * `name_*`, `location_*`: Localized fields (`*` is the language code like `en`, `hu`).
-
-### Errors:
-* None.
-
 ---
 
-## `GET /api/admin/getQuizResults`
+## **GET /getLeaderboard**
 
-### Description:
-Returns the leaderboard for the current quiz round, sorted by score (descending) and submission time (ascending).
+**Query Parameters**
 
-### Response:
+* `size`: quiz size (optional, string)
+* `round`: quiz round (optional, int)
+
+**Response JSON**
+
 ```json
 [
-    {
-        "id": 1234567890,
-        "name": "Team Rocket",
-        "language": "en",
-        "quizSize": 20,
-        "score": 3,
-        "submittedAt": "2025-07-29T14:21:45.000"
-    },
-    ...
+  {
+    "teamID": <int>,
+    "teamname": "<string|null>",
+    "codeword": "<string|null>",
+    "language": "<string>",
+    "size": <int>,
+    "score": <int|null>,
+    "submittedAt": "<string|null>"
+  },
+  ...
 ]
 ```
 
-* Each object represents one team's result.
+**Errors**
 
-### Errors:
-* None.
+* 400 if parameters invalid
 
 ---
 
-## `GET /api/admin/getQuizdata`
+## **GET /getQuizDetails**
 
-### Description:
-Returns the full quiz submission data for a given team.
+**Query Parameters**
 
-### Query Parameters:
-* `teamID`: Required. Numeric team identifier.
+* `teamID`: team identifier (int, required)
 
-**Example:**
-`GET /api/admin/getQuizdata?teamID=9876543210`
-
-### Response:
+**Response JSON**
 
 ```json
 {
-    "score": 15,
-    "submittedAt": "2025-08-01T12:00:00.000",
-    "quizdata": [
-        {
-            "id": 6558,
-            "name": "Smolny Convent",
-            "location": "Saint Petersburg, Russia",
-            "answer": 34,
-            "correct": true
-        },
-        ...
-    ]
+  "teamname": "<string|null>",
+  "codeword": "<string|null>",
+  "language": "<string>",
+  "score": <int|null>,
+  "submittedAt": "<string|null>",
+  "questions": [
+    {
+      "id": <int>,
+      "name": "<string>",
+      "location": "<string>",
+      "answer": "<string|null>",
+      "correct": <bool|null>
+    },
+    ...
+  ]
 }
 ```
 
-* `score`: Total number of correct answers.
-* `submittedAt`: ISO 8601 formatted timestamp.
-* `quizdata`: A list of answered questions.
-  * `name`: Localised name of the building.
-  * `location`: Localised location of the building.
-  * `answers`: Submitted answer.
-  * `correct`: Boolean indicating if the answer was correct.
+**Errors**
 
-### Errors:
-* **400 Bad Request**:
-  * Missing or invalid `teamID`.
+* 400 if `teamID` invalid or not found
 
 ---
 
-## `POST /api/admin/uploadQuiz`
+## **POST /uploadQuiz**
 
-### Description:
-Submits a manually collected quiz on behalf of a team.
+**Request JSON**
 
-### Request Body:
 ```json
 {
-    "teamID": 1234567890,
-    "name": "Team Rocket",
-    "answers": [
-        {"id": 6558, "answer": 34},
-        {"id": 2795, "answer": 72},
-        ...
-    ]
+  "teamID": <int>,                // Team ID
+  "name": "<string>",             // Team name
+  "answers": [
+    {
+      "id": <int>,                // Building ID
+      "answer": "<int>"    // Given answer
+    },
+    ...
+  ]
 }
 ```
 
-* `teamID`: Team's numeric ID.
-* `name`: Team name.
-* `answers`: A list of submitted answers. Each item includes:
-  * `id`: ID of the building.
-  * `answer`: Submitted numeric answer.
+**Response**
 
-### Response:
-* **200 OK**: Quiz submitted successfully.
-
-### Errors:
-* **400 Bad Request**:
-  * Missing or invalid fields: `teamID`, `name`, `lang`, or `answers`.
-  * Invalid language or answer list format.
-
-* **500 Internal Server Error**:
-  * Database failure during update or insert.
+* `200 OK` on success
+* `400 Bad Request` if parameters invalid
 
 ---
 
-## `POST /api/admin/queuePrintjob`
+## **POST /nextPhase**
 
-### Description:
-Queues a print job to generate paper quiz sheets in the specified language and size.
+**Request JSON**
 
-### Request Body:
 ```json
 {
-    "copyCount": 5,
-    "language": "en",
-    "quizSize": 20
+  "nextPhase": "<string>",           // Expected next phase
+  "nextPhaseChangeAt": "<string>"    // ISO timestamp, must be later than current
 }
 ```
 
-* `copyCount`: Number of copies to generate (must be a positive integer).
-* `language`: Language code (`"en"` or `"hu"`).
-* `quizSize`: Quiz size (`20` or `100`).
+**Response**
 
-### Response:
-* **200 OK**: Print job successfully queued.
-
-### Errors:
-* **400 Bad Request**:
-  * `copyCount` is missing, not an integer or smaller than 1.
-  * `language` is invalid or missing.
-  * `quizSize` is invalid or missing.
+* `200 OK` on success
+* `400 Bad Request` if phase or timestamp invalid
 
 ---
 
-## `POST /api/admin/nextPhase`
+## **POST /setNextPhaseChangeAt**
 
-### Description:
-Manually transitions the quiz to the next phase, scheduled to change at the provided timestamp.
+**Request JSON**
 
-### Request Body:
 ```json
 {
-    "currentPhase": "running",
-    "nextPhase": "scoring",
-    "nextPhaseChangeAt": "2025-07-30T15:30:00.000"
+  "nextPhaseChangeAt": "<string>" // ISO timestamp, must be later than current
 }
 ```
 
-* `currentPhase`: The current phase as known by the client (`"idle"`, `"running"`, `"scoring"`).
-* `nextPhase`: The expected next phase.
-* `nextPhaseChangeAt`: ISO timestamp for when the next phase-change after this is one is expected to happen.
+**Response**
 
-### Response:
-* **200 OK**: Phase updated successfully.
-
-### Errors:
-* **400 Bad Request**:
-  * `currentPhase` or `nextPhase` is missing or invalid.
-  * `nextPhaseChangeAt` is missing or not a valid ISO timestamp.
-  * `currentPhase` does not match the actual server-side phase.
-  * `nextPhase` is not the correct next phase based on the current phase.
+* `200 OK` on success
+* `400 Bad Request` if timestamp invalid
 
 ---
 
-## `POST /api/admin/setNextPhaseChangeAt`
+## **POST /setQuizRound**
 
-### Description:
-Manually sets the `nextPhaseChangeAt` timestamp for when the next phase should be expected, without changing the current phase.
+**Request JSON**
 
-### Request Body:
 ```json
 {
-    "nextPhaseChangeAt": "2025-07-30T15:30:00.000"
+  "newQuizRound": "<int>" // Between 1 and 99
 }
 ```
 
-* `nextPhaseChangeAt`: ISO-formatted timestamp for the next scheduled phase change.
+**Response**
 
-### Response:
-* **200 OK**: Timestamp updated.
-
-### Errors:
-* **400 Bad Request**:
-  * `nextPhaseChangeAt` is missing or invalid.
+* `200 OK` on success
+* `400 Bad Request` if invalid round
 
 ---
 
-## `GET|POST /api/admin/*`
+## **POST /queuePrint**
 
-### Description:
-Handles all unknown `GET` and `POST` requests under `/api/admin`.
+**Request JSON (digital quiz printout)**
 
-### Response:
-* **404 Not Found**:
-  ```text
-  API-Admin <request type> endpoint '<request url>' doesn't exist.
-  ```
+```json
+{
+  "teamID": <int>
+}
+```
+
+**Request JSON (paper quizzes)**
+
+```json
+{
+  "copyCount": <int>,      // > 0
+  "language": "<string>",  // Must be valid quiz language
+  "quizSize": <int>        // Must be valid quiz size
+}
+```
+
+**Response**
+
+* `200 OK` on success
+
+---
+
+## **GET /events** (WebSocket)
+
+Persistent WebSocket connection for **admin events**.
+
+**Incoming message format**
+
+```json
+{
+  "event": "<string>", // Event type
+  "data": { ... }      // Event payload
+}
+```
+
+Notes:
+
+* Messages missing `event` or `data` are ignored.
+* Event handlers are in `wsUtils._adminMsgEventListeners`.
+
+---
+
+## **404 Handlers**
+
+Any undefined `GET` or `POST` to `/api/admin/{fn}` returns:
+
+```json
+{
+  "error": "API GET/POST endpoint '{fn}' doesn't exist."
+}
+```
