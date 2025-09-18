@@ -109,6 +109,21 @@ Base URL: `/api/client`
 
 ---
 
+## **GET /getPDF**
+
+**Query Parameters**
+
+* `teamID`: team identifier (int, required)
+
+**Response FileBlob**
+- the PDF file
+
+**Errors**
+
+* 400 if `teamID` invalid or not found
+
+---
+
 ## **GET /events** (WebSocket)
 
 * Establishes a persistent WebSocket connection for client events.
